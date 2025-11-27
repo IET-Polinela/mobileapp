@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Monitoring Suhu</title>
+    <link href="https://fonts.googleapis.com/css?family=Montserrat:400,700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Montserrat', Arial, sans-serif;
+            background: linear-gradient(135deg, #1e2a38 60%, #2d3e50 100%);
+            color: #fff;
+        }
+        .sidebar {
+            position: fixed;
+            left: 0; top: 0; bottom: 0;
+            width: 220px;
+            background: #202c3b;
+            padding: 30px 0;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+        }
+        .sidebar h2 {
+            color: #fff;
+            text-align: center;
+            font-size: 1.3em;
+            margin-bottom: 30px;
+            letter-spacing: 2px;
+        }
+        .sidebar ul {
+            list-style: none;
+            padding: 0;
+        }
+        .sidebar ul li {
+            margin: 20px 0;
+        }
+        .sidebar ul li a {
+            color: #b0c4d6;
+            text-decoration: none;
+            font-size: 1em;
+            padding: 10px 30px;
+            display: block;
+            border-left: 4px solid transparent;
+            transition: 0.2s;
+        }
+        .sidebar ul li a.active, .sidebar ul li a:hover {
+            color: #fff;
+            background: #25344a;
+            border-left: 4px solid #00e6e6;
+        }
+        .main {
+            margin-left: 240px;
+            padding: 30px 40px;
+        }
+        .dashboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+        .dashboard-header h1 {
+            font-size: 2em;
+            font-weight: 700;
+        }
+        .dashboard-header .date {
+            font-size: 1em;
+            color: #b0c4d6;
+        }
+        .dashboard-menu {
+            margin-bottom: 30px;
+        }
+        .dashboard-menu button {
+            background: #25344a;
+            color: #fff;
+            border: none;
+            padding: 10px 24px;
+            margin-right: 10px;
+            border-radius: 20px;
+            font-size: 1em;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .dashboard-menu button.active, .dashboard-menu button:hover {
+            background: #00e6e6;
+            color: #202c3b;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-gap: 30px;
+        }
+        .card {
+            background: #25344a;
+            border-radius: 18px;
+            padding: 24px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+            min-height: 220px;
+        }
+        .card-title {
+            font-size: 1.1em;
+            color: #b0c4d6;
+            margin-bottom: 10px;
+        }
+        .card-value {
+            font-size: 2em;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+        .card-chart {
+            width: 100%;
+            height: 120px;
+        }
+        .footer {
+            margin-top: 40px;
+            text-align: center;
+            color: #b0c4d6;
+            font-size: 0.9em;
+        }
+        @media (max-width: 900px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+            .main {
+                margin-left: 0;
+                padding: 20px 10px;
+            }
+            .sidebar {
+                position: static;
+                width: 100%;
+                height: auto;
+                box-shadow: none;
+                padding: 10px 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <h2>SUHU SMART</h2>
+        <ul>
+            <li><a href="#" class="active">Dashboard</a></li>
+            <li><a href="#" id="btn-dataset">Dataset</a></li>
+            <li><a href="{% url 'logout' %}" style="color:#ff5e5e;">Logout</a></li>
+        </ul>
+    </div>
+    <div class="main">
+        <div class="dashboard-header">
+            <h1>Dashboard Monitoring Suhu</h1>
+            <div class="date">{{ today_date }}</div>
+        </div>
+        <div class="dashboard-menu">
+            <button class="active" id="btn-hari">Hari Ini</button>
+            <button id="btn-prediksi">Prediksi Suhu & Kelembapan 2 Jam Kedepan</button>
+            <button id="btn-notifikasi">Notifikasi</button>
+        </div>
+        <div id="dashboard-content">
+            <div id="dashboard-main">
+                <div class="grid">
+                    <div class="card">
+                        <div class="card-title">Status Comfort</div>
+                        <div class="card-value">{{ comfort_status|default:"Belum ada data" }}</div>
+                        <canvas id="pieChart" class="card-chart"></canvas>
+                    </div>
+                    <div class="card">
+                        <div class="card-title">Suhu Saat Ini</div>
+                        <div class="card-value">{{ latest_temperature|default:"--" }}°C</div>
+                        <canvas id="barChart" class="card-chart"></canvas>
+                    </div>
+                    <div class="card">
+                        <div class="card-title">Kelembapan Saat Ini</div>
+                        <div class="card-value">{{ latest_humidity|default:"--" }}%</div>
+                        <canvas id="humidityChart" class="card-chart"></canvas>
+                    </div>
+                    <div class="card">
+                        <div class="card-title">Suhu vs Kelembapan</div>
+                        <div class="card-value">{{ latest_temperature|default:"--" }}°C / {{ latest_humidity|default:"--" }}%</div>
+                        <canvas id="tempHumidityChart" class="card-chart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Terminal-like display for sensor data -->
+                <div class="card" style="margin-top: 30px;">
+                    <div class="card-title">Monitoring Real-Time Sensor</div>
+                    <div id="sensor-terminal" style="background: #1a1a1a; color: #00ff00; font-family: 'Courier New', monospace; padding: 15px; border-radius: 8px; height: 300px; overflow-y: auto; font-size: 14px;">
+                        <div style="color: #ffff00;">=== MONITORING SUHU & KELEMBAPAN REAL-TIME ===</div>
+                        <div style="color: #b0c4d6; margin-bottom: 10px;">Tekan Ctrl+C untuk berhenti monitoring</div>
+                        {% for data in sensor_data %}
+                        <div>{{ data.timestamp }}: Suhu {{ data.temperature }}°C, Kelembapan {{ data.humidity }}%</div>
+                        {% empty %}
+                        <div style="color: #ff6b6b;">Menunggu data sensor pertama...</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            <div id="dashboard-prediksi" style="display:none;">
+                <div class="grid">
+                    <div class="card">
+                        <div class="card-title">Prediksi Suhu 2 Jam Kedepan</div>
+                        <div class="card-value" id="prediksi-suhu">{{ suhu_prediksi_2jam|default:"--" }}°C</div>
+                        <canvas id="prediksiSuhuChart" class="card-chart"></canvas>
+                    </div>
+                    <div class="card">
+                        <div class="card-title">Prediksi Kelembapan 2 Jam Kedepan</div>
+                        <div class="card-value" id="prediksi-kelembapan">{{ kelembapan_prediksi_2jam|default:"--" }}%</div>
+                        <canvas id="prediksiKelembapanChart" class="card-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div id="dashboard-notifikasi" style="display:none;">
+                <div class="card">
+                    <div class="card-title">Notifikasi</div>
+                    <ul id="notifikasi-list">
+                        {% for notification in notifications %}
+                        <li>{{ notification }}</li>
+                        {% empty %}
+                        <li>[{{ today_date }}] Tidak ada notifikasi baru</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            <div id="dashboard-dataset" style="display:none;">
+                <div class="card">
+                    <div class="card-title">Dataset Suhu & Kelembapan (10 Menit)</div>
+                    <table style="width:100%;color:#fff;background:#25344a;border-radius:8px;">
+                        <thead>
+                            <tr style="background:#202c3b;">
+                                <th>Waktu</th>
+                                <th>Suhu (°C)</th>
+                                <th>Kelembapan (%)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dataset-table"></tbody>
+                    </table>
+                </div>
+                <div class="card">
+                    <div class="card-title">Grafik Dataset Suhu & Kelembapan</div>
+                    <canvas id="datasetChart" class="card-chart"></canvas>
+                </div>
+                <div class="card">
+                    <div class="card-title">Prediksi Rata-rata 2 Jam Kedepan</div>
+                    <div id="prediksi-2jam">Suhu: - °C, Kelembapan: - %</div>
+                </div>
+            </div>
+        </div>
+        <div class="footer">
+            &copy; 2025 SUHU SMART - Dashboard Monitoring Suhu
+        </div>
+    </div>
+    <script>
+    document.addEventListener("DOMContentLoaded", function() {
+        let pieChart, barChart, humidityChart, tempHumidityChart;
+
+        function initCharts(data) {
+            if (pieChart) pieChart.destroy();
+            if (barChart) barChart.destroy();
+            if (humidityChart) humidityChart.destroy();
+            if (tempHumidityChart) tempHumidityChart.destroy();
+
+            pieChart = new Chart(document.getElementById('pieChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Comfort', 'Tidak Comfort'],
+                    datasets: [{
+                        data: [70, 30], // dummy comfort level
+                        backgroundColor: ['#00e6e6', '#25344a'],
+                    }]
+                },
+                options: {responsive:true, plugins:{legend:{display:false}}}
+            });
+
+            barChart = new Chart(document.getElementById('barChart'), {
+                type: 'bar',
+                data: {
+                    labels: ['Suhu'],
+                    datasets: [{
+                        data: [data.suhu_saat_ini],
+                        backgroundColor: ['#00e6e6'],
+                    }]
+                },
+                options: {responsive:true, plugins:{legend:{display:false}}}
+            });
+
+            humidityChart = new Chart(document.getElementById('humidityChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Kelembapan'],
+                    datasets: [{
+                        data: [data.kelembapan_saat_ini, 100-data.kelembapan_saat_ini],
+                        backgroundColor: ['#ffce56', '#25344a'],
+                    }]
+                },
+                options: {responsive:true, plugins:{legend:{display:false}}}
+            });
+
+            tempHumidityChart = new Chart(document.getElementById('tempHumidityChart'), {
+                type: 'bar',
+                data: {
+                    labels: ['Suhu', 'Kelembapan'],
+                    datasets: [{
+                        data: [data.suhu_saat_ini, data.kelembapan_saat_ini],
+                        backgroundColor: ['#00e6e6', '#ffce56'],
+                    }]
+                },
+                options: {responsive:true, plugins:{legend:{display:false}}}
+            });
+        }
+
+        async function updateSensorData() {
+            try {
+                const response = await fetch('/api/latest-sensor-data/');
+                const data = await response.json();
+
+                // Update nilai di card
+                document.querySelector('.card:nth-child(2) .card-value').innerText = data.temperature + '°C';
+                document.querySelector('.card:nth-child(3) .card-value').innerText = data.humidity + '%';
+                document.querySelector('.card:nth-child(4) .card-value').innerText = data.temperature + '°C / ' + data.humidity + '%';
+
+                // Update status kenyamanan
+                const comfortResponse = await fetch('/api/comfort-status/');
+                const comfortData = await comfortResponse.json();
+                document.querySelector('.card:nth-child(1) .card-value').innerText = comfortData.comfort_status;
+
+                // Update terminal display
+                const terminal = document.getElementById('sensor-terminal');
+                const newEntry = document.createElement('div');
+                // Gunakan timestamp dari data sensor untuk akurasi waktu server
+                const sensorTime = new Date(data.timestamp);
+                const timestamp = sensorTime.toLocaleString('id-ID', {
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit'
+                });
+                newEntry.innerHTML = `${timestamp}: Suhu ${data.temperature}°C, Kelembapan ${data.humidity}%, Status: ${comfortData.comfort_status}`;
+                terminal.appendChild(newEntry);
+
+                // Keep only last 10 entries
+                while (terminal.children.length > 12) { // 2 header + 10 data
+                    if (terminal.children[2]) terminal.removeChild(terminal.children[2]);
+                }
+
+                // Scroll to bottom
+                terminal.scrollTop = terminal.scrollHeight;
+
+                // Update chart
+                initCharts({
+                    suhu_saat_ini: data.temperature,
+                    kelembapan_saat_ini: data.humidity
+                });
+            } catch (error) {
+                console.error('Error fetching sensor data:', error);
+                // Fallback to dummy data if API fails
+                let suhu_saat_ini = 22 + Math.floor(Math.random()*5);
+                let kelembapan_saat_ini = 60 + Math.floor(Math.random()*20);
+                initCharts({
+                    suhu_saat_ini,
+                    kelembapan_saat_ini
+                });
+            }
+        }
+
+        // Jalankan pertama kali
+        updateSensorData();
+        // Jalankan setiap 10 detik (sesuai interval sensor)
+        setInterval(updateSensorData, 10000);
+    });
+
+    // Script untuk tombol menu
+    document.addEventListener("DOMContentLoaded", function() {
+        const btnHari = document.getElementById('btn-hari');
+        const btnPrediksi = document.getElementById('btn-prediksi');
+        const btnNotifikasi = document.getElementById('btn-notifikasi');
+        const btnDataset = document.getElementById('btn-dataset');
+        const main = document.getElementById('dashboard-main');
+        const prediksi = document.getElementById('dashboard-prediksi');
+        const notifikasi = document.getElementById('dashboard-notifikasi');
+        const dataset = document.getElementById('dashboard-dataset');
+
+        btnHari.onclick = function() {
+            btnHari.classList.add('active');
+            btnPrediksi.classList.remove('active');
+            btnNotifikasi.classList.remove('active');
+            btnDataset.classList.remove('active');
+            main.style.display = '';
+            prediksi.style.display = 'none';
+            notifikasi.style.display = 'none';
+            dataset.style.display = 'none';
+        };
+
+        btnPrediksi.onclick = function() {
+            btnHari.classList.remove('active');
+            btnPrediksi.classList.add('active');
+            btnNotifikasi.classList.remove('active');
+            btnDataset.classList.remove('active');
+            main.style.display = 'none';
+            prediksi.style.display = '';
+            notifikasi.style.display = 'none';
+            dataset.style.display = 'none';
+
+            let sensorValue = 25;
+            let kelembapanValue = 60;
+
+            let prediksiSuhu = [sensorValue];
+            for(let i=1; i<5; i++) {
+                prediksiSuhu.push(prediksiSuhu[i-1] + Math.floor(Math.random()*3-1));
+            }
+
+            let prediksiKelembapan = [kelembapanValue];
+            for(let i=1; i<5; i++) {
+                prediksiKelembapan.push(prediksiKelembapan[i-1] + Math.floor(Math.random()*3-1));
+            }
+
+            document.getElementById('prediksi-suhu').innerText = prediksiSuhu[4] + '°C';
+            document.getElementById('prediksi-kelembapan').innerText = prediksiKelembapan[4] + '%';
+
+            if(window.prediksiSuhuChartObj) window.prediksiSuhuChartObj.destroy();
+            window.prediksiSuhuChartObj = new Chart(document.getElementById('prediksiSuhuChart'), {
+                type: 'line',
+                data: {
+                    labels: ['Sekarang', '+30m', '+60m', '+90m', '+120m'],
+                    datasets: [{
+                        label: 'Suhu',
+                        data: prediksiSuhu,
+                        borderColor: '#00e6e6',
+                        backgroundColor: 'rgba(0,230,230,0.1)',
+                        fill: true,
+                    }]
+                },
+                options: {responsive:true, plugins:{legend:{display:false}}}
+            });
+
+            if(window.prediksiKelembapanChartObj) window.prediksiKelembapanChartObj.destroy();
+            window.prediksiKelembapanChartObj = new Chart(document.getElementById('prediksiKelembapanChart'), {
+                type: 'line',
+                data: {
+                    labels: ['Sekarang', '+30m', '+60m', '+90m', '+120m'],
+                    datasets: [{
+                        label: 'Kelembapan',
+                        data: prediksiKelembapan,
+                        borderColor: '#ffce56',
+                        backgroundColor: 'rgba(255,206,86,0.1)',
+                        fill: true,
+                    }]
+                },
+                options: {responsive:true, plugins:{legend:{display:false}}}
+            });
+        };
+
+        btnNotifikasi.onclick = function() {
+            btnHari.classList.remove('active');
+            btnPrediksi.classList.remove('active');
+            btnNotifikasi.classList.add('active');
+            btnDataset.classList.remove('active');
+            main.style.display = 'none';
+            prediksi.style.display = 'none';
+            notifikasi.style.display = '';
+            dataset.style.display = 'none';
+        };
+
+        btnDataset.onclick = function() {
+            btnHari.classList.remove('active');
+            btnPrediksi.classList.remove('active');
+            btnNotifikasi.classList.remove('active');
+            btnDataset.classList.add('active');
+            main.style.display = 'none';
+            prediksi.style.display = 'none';
+            notifikasi.style.display = 'none';
+            dataset.style.display = '';
+
+            let now = new Date();
+            let datasetArr = [];
+            for(let i=11;i>=0;i--) {
+                let waktu = new Date(now.getTime()-i*10*60000);
+                let jam = waktu.getHours().toString().padStart(2,'0');
+                let menit = waktu.getMinutes().toString().padStart(2,'0');
+                let suhu = 22 + Math.floor(Math.random()*5);
+                let kelembapan = 55 + Math.floor(Math.random()*10);
+                datasetArr.push({waktu: jam+':'+menit, suhu, kelembapan});
+            }
+
+            let table = document.getElementById('dataset-table');
+            table.innerHTML = '';
+            datasetArr.forEach(row => {
+                table.innerHTML += `<tr><td>${row.waktu}</td><td>${row.suhu}</td><td>${row.kelembapan}</td></tr>`;
+            });
+
+            if(window.datasetChartObj) window.datasetChartObj.destroy();
+            window.datasetChartObj = new Chart(document.getElementById('datasetChart'), {
+                type: 'line',
+                data: {
+                    labels: datasetArr.map(x=>x.waktu),
+                    datasets: [
+                        {label:'Suhu',data:datasetArr.map(x=>x.suhu),borderColor:'#00e6e6',fill:false},
+                        {label:'Kelembapan',data:datasetArr.map(x=>x.kelembapan),borderColor:'#ffce56',fill:false}
+                    ]
+                },
+                options: {responsive:true}
+            });
+
+            let avgSuhu = (datasetArr.reduce((a,b)=>a+b.suhu,0)/datasetArr.length).toFixed(1);
+            let avgKelembapan = (datasetArr.reduce((a,b)=>a+b.kelembapan,0)/datasetArr.length).toFixed(1);
+            document.getElementById('prediksi-2jam').innerText = `Suhu: ${avgSuhu} °C, Kelembapan: ${avgKelembapan} %`;
+        };
+    });
+    </script>
+</body>
+</html>
